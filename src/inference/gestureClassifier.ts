@@ -13,6 +13,7 @@ export class GestureClassifier {
   }
 
   setModel(model: tf.LayersModel, metadata: ModelMetadata): void {
+    if (this.model && this.model !== model) this.model.dispose()
     this.model = model
     this.metadata = metadata
   }
@@ -42,10 +43,15 @@ export class GestureClassifier {
     }
 
     const input = tf.tensor3d([sequence], [1, sequence.length, sequence[0]?.length ?? 0])
-    const rawOutput = this.model.predict(input) as tf.Tensor
-    const probabilities = (await rawOutput.data()).slice()
-    input.dispose()
-    rawOutput.dispose()
+    let rawOutput: tf.Tensor | null = null
+    let probabilities: number[]
+    try {
+      rawOutput = this.model.predict(input) as tf.Tensor
+      probabilities = Array.from(await rawOutput.data())
+    } finally {
+      input.dispose()
+      rawOutput?.dispose()
+    }
 
     if (probabilities.length !== classCount || probabilities.some((value) => !Number.isFinite(value))) {
       throw new Error('Model returned invalid class probabilities.')
